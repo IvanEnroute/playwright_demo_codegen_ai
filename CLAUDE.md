@@ -38,7 +38,8 @@ npx playwright install              # Install browser binaries
 ## Test Files
 
 - `tests/example.spec.ts`: Basic Playwright demo tests against playwright.dev
-- `tests/demo-todo-app.spec.ts`: Comprehensive TodoMVC application tests
+- `tests/demo-todo-app.spec.ts`: Comprehensive TodoMVC application tests using Page Object Model
+- `tests/pages/TodoPage.ts`: Page Object Model class containing locators and methods for TodoMVC interactions
 
 ## Test Configuration
 
@@ -54,7 +55,13 @@ Tests primarily interact with external demo applications:
 - `https://playwright.dev/` for basic navigation tests
 - `https://demo.playwright.dev/todomvc` for TodoMVC functionality tests
 
-The TodoMVC tests include comprehensive scenarios for:
+The TodoMVC tests use Page Object Model pattern with `TodoPage` class that encapsulates:
+- All locators (newTodoInput, todoItems, todoCount, etc.)
+- Action methods (addTodo, toggleTodo, editTodo, etc.)
+- Assertion methods (expectTodoText, expectTodoCount, etc.)
+- Local storage validation methods
+
+Test scenarios cover:
 - Adding/editing/deleting todo items
 - Marking items as complete/incomplete
 - Filtering views (All, Active, Completed)
