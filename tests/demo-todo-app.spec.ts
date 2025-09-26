@@ -1,7 +1,9 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import { TodoAppDriver } from './drivers/TodoAppDriver';
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('https://demo.playwright.dev/todomvc');
+  const todoApp = new TodoAppDriver(page);
+  await todoApp.navigateToApp();
 });
 
 const TODO_ITEMS = [
@@ -12,426 +14,361 @@ const TODO_ITEMS = [
 
 test.describe('New Todo', () => {
   test('should allow me to add todo items', async ({ page }) => {
-    // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const todoApp = new TodoAppDriver(page);
 
     // Create 1st todo.
-    await newTodo.fill(TODO_ITEMS[0]);
-    await newTodo.press('Enter');
+    await todoApp.addTodo(TODO_ITEMS[0]);
 
     // Make sure the list only has one todo item.
-    await expect(page.getByTestId('todo-title')).toHaveText([
-      TODO_ITEMS[0]
-    ]);
+    await todoApp.expectTodoTexts([TODO_ITEMS[0]]);
 
     // Create 2nd todo.
-    await newTodo.fill(TODO_ITEMS[1]);
-    await newTodo.press('Enter');
+    await todoApp.addTodo(TODO_ITEMS[1]);
 
     // Make sure the list now has two todo items.
-    await expect(page.getByTestId('todo-title')).toHaveText([
-      TODO_ITEMS[0],
-      TODO_ITEMS[1]
-    ]);
+    await todoApp.expectTodoTexts([TODO_ITEMS[0], TODO_ITEMS[1]]);
 
-    await checkNumberOfTodosInLocalStorage(page, 2);
+    await todoApp.checkNumberOfTodosInLocalStorage(2);
   });
 
   test('should clear text input field when an item is added', async ({ page }) => {
-    // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const todoApp = new TodoAppDriver(page);
 
     // Create one todo item.
-    await newTodo.fill(TODO_ITEMS[0]);
-    await newTodo.press('Enter');
+    await todoApp.addTodo(TODO_ITEMS[0]);
 
     // Check that input is empty.
-    await expect(newTodo).toBeEmpty();
-    await checkNumberOfTodosInLocalStorage(page, 1);
+    await todoApp.expectInputEmpty();
+    await todoApp.checkNumberOfTodosInLocalStorage(1);
   });
 
   test('should append new items to the bottom of the list', async ({ page }) => {
-    // Create 3 items.
-    await createDefaultTodos(page);
+    const todoApp = new TodoAppDriver(page);
 
-    // create a todo count locator
-    const todoCount = page.getByTestId('todo-count')
-  
+    // Create 3 items.
+    await todoApp.addMultipleTodos(TODO_ITEMS);
+
     // Check test using different methods.
     await expect(page.getByText('3 items left')).toBeVisible();
-    await expect(todoCount).toHaveText('3 items left');
-    await expect(todoCount).toContainText('3');
-    await expect(todoCount).toHaveText(/3/);
+    await todoApp.expectCounterText('3 items left');
+    await todoApp.expectCounterText('3');
 
     // Check all items in one call.
-    await expect(page.getByTestId('todo-title')).toHaveText(TODO_ITEMS);
-    await checkNumberOfTodosInLocalStorage(page, 3);
+    await todoApp.expectTodoTexts([...TODO_ITEMS]);
+    await todoApp.checkNumberOfTodosInLocalStorage(3);
   });
 });
 
 test.describe('Mark all as completed', () => {
   test.beforeEach(async ({ page }) => {
-    await createDefaultTodos(page);
-    await checkNumberOfTodosInLocalStorage(page, 3);
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.addMultipleTodos(TODO_ITEMS);
+    await todoApp.checkNumberOfTodosInLocalStorage(3);
   });
 
   test.afterEach(async ({ page }) => {
-    await checkNumberOfTodosInLocalStorage(page, 3);
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.checkNumberOfTodosInLocalStorage(3);
   });
 
   test('should allow me to mark all items as completed', async ({ page }) => {
+    const todoApp = new TodoAppDriver(page);
+
     // Complete all todos.
-    await page.getByLabel('Mark all as complete').check();
+    await todoApp.toggleAllTodos();
 
     // Ensure all todos have 'completed' class.
-    await expect(page.getByTestId('todo-item')).toHaveClass(['completed', 'completed', 'completed']);
-    await checkNumberOfCompletedTodosInLocalStorage(page, 3);
+    await todoApp.expectTodosCompleted([0, 1, 2]);
+    await todoApp.checkNumberOfCompletedTodosInLocalStorage(3);
   });
 
   test('should allow me to clear the complete state of all items', async ({ page }) => {
-    const toggleAll = page.getByLabel('Mark all as complete');
+    const todoApp = new TodoAppDriver(page);
+
     // Check and then immediately uncheck.
-    await toggleAll.check();
-    await toggleAll.uncheck();
+    await todoApp.toggleAllTodos();
+    await todoApp.toggleAllTodos();
 
     // Should be no completed classes.
-    await expect(page.getByTestId('todo-item')).toHaveClass(['', '', '']);
+    await todoApp.expectTodosCompleted([]);
   });
 
   test('complete all checkbox should update state when items are completed / cleared', async ({ page }) => {
-    const toggleAll = page.getByLabel('Mark all as complete');
-    await toggleAll.check();
-    await expect(toggleAll).toBeChecked();
-    await checkNumberOfCompletedTodosInLocalStorage(page, 3);
+    const todoApp = new TodoAppDriver(page);
+
+    await todoApp.toggleAllTodos();
+    await todoApp.expectToggleAllChecked(true);
+    await todoApp.checkNumberOfCompletedTodosInLocalStorage(3);
 
     // Uncheck first todo.
-    const firstTodo = page.getByTestId('todo-item').nth(0);
-    await firstTodo.getByRole('checkbox').uncheck();
+    await todoApp.toggleTodo(0);
 
     // Reuse toggleAll locator and make sure its not checked.
-    await expect(toggleAll).not.toBeChecked();
+    await todoApp.expectToggleAllChecked(false);
 
-    await firstTodo.getByRole('checkbox').check();
-    await checkNumberOfCompletedTodosInLocalStorage(page, 3);
+    await todoApp.toggleTodo(0);
+    await todoApp.checkNumberOfCompletedTodosInLocalStorage(3);
 
     // Assert the toggle all is checked again.
-    await expect(toggleAll).toBeChecked();
+    await todoApp.expectToggleAllChecked(true);
   });
 });
 
 test.describe('Item', () => {
 
   test('should allow me to mark items as complete', async ({ page }) => {
-    // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const todoApp = new TodoAppDriver(page);
 
     // Create two items.
-    for (const item of TODO_ITEMS.slice(0, 2)) {
-      await newTodo.fill(item);
-      await newTodo.press('Enter');
-    }
+    await todoApp.addMultipleTodos(TODO_ITEMS.slice(0, 2));
 
     // Check first item.
-    const firstTodo = page.getByTestId('todo-item').nth(0);
-    await firstTodo.getByRole('checkbox').check();
-    await expect(firstTodo).toHaveClass('completed');
+    await todoApp.toggleTodo(0);
+    await todoApp.expectTodoCompleted(0, true);
 
     // Check second item.
-    const secondTodo = page.getByTestId('todo-item').nth(1);
-    await expect(secondTodo).not.toHaveClass('completed');
-    await secondTodo.getByRole('checkbox').check();
+    await todoApp.expectTodoCompleted(1, false);
+    await todoApp.toggleTodo(1);
 
     // Assert completed class.
-    await expect(firstTodo).toHaveClass('completed');
-    await expect(secondTodo).toHaveClass('completed');
+    await todoApp.expectTodoCompleted(0, true);
+    await todoApp.expectTodoCompleted(1, true);
   });
 
   test('should allow me to un-mark items as complete', async ({ page }) => {
-    // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const todoApp = new TodoAppDriver(page);
 
     // Create two items.
-    for (const item of TODO_ITEMS.slice(0, 2)) {
-      await newTodo.fill(item);
-      await newTodo.press('Enter');
-    }
+    await todoApp.addMultipleTodos(TODO_ITEMS.slice(0, 2));
 
-    const firstTodo = page.getByTestId('todo-item').nth(0);
-    const secondTodo = page.getByTestId('todo-item').nth(1);
-    const firstTodoCheckbox = firstTodo.getByRole('checkbox');
+    await todoApp.toggleTodo(0);
+    await todoApp.expectTodoCompleted(0, true);
+    await todoApp.expectTodoCompleted(1, false);
+    await todoApp.checkNumberOfCompletedTodosInLocalStorage(1);
 
-    await firstTodoCheckbox.check();
-    await expect(firstTodo).toHaveClass('completed');
-    await expect(secondTodo).not.toHaveClass('completed');
-    await checkNumberOfCompletedTodosInLocalStorage(page, 1);
-
-    await firstTodoCheckbox.uncheck();
-    await expect(firstTodo).not.toHaveClass('completed');
-    await expect(secondTodo).not.toHaveClass('completed');
-    await checkNumberOfCompletedTodosInLocalStorage(page, 0);
+    await todoApp.toggleTodo(0);
+    await todoApp.expectTodoCompleted(0, false);
+    await todoApp.expectTodoCompleted(1, false);
+    await todoApp.checkNumberOfCompletedTodosInLocalStorage(0);
   });
 
   test('should allow me to edit an item', async ({ page }) => {
-    await createDefaultTodos(page);
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.addMultipleTodos(TODO_ITEMS);
 
     const todoItems = page.getByTestId('todo-item');
     const secondTodo = todoItems.nth(1);
     await secondTodo.dblclick();
-    await expect(secondTodo.getByRole('textbox', { name: 'Edit' })).toHaveValue(TODO_ITEMS[1]);
-    await secondTodo.getByRole('textbox', { name: 'Edit' }).fill('buy some sausages');
-    await secondTodo.getByRole('textbox', { name: 'Edit' }).press('Enter');
+    await todoApp.expectEditBoxValue(1, TODO_ITEMS[1]);
+    await todoApp.editTodo(1, 'buy some sausages');
 
     // Explicitly assert the new text value.
-    await expect(todoItems).toHaveText([
+    await todoApp.expectTodoTexts([
       TODO_ITEMS[0],
       'buy some sausages',
       TODO_ITEMS[2]
     ]);
-    await checkTodosInLocalStorage(page, 'buy some sausages');
+    await todoApp.checkTodosInLocalStorage('buy some sausages');
   });
 });
 
 test.describe('Editing', () => {
   test.beforeEach(async ({ page }) => {
-    await createDefaultTodos(page);
-    await checkNumberOfTodosInLocalStorage(page, 3);
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.addMultipleTodos(TODO_ITEMS);
+    await todoApp.checkNumberOfTodosInLocalStorage(3);
   });
 
   test('should hide other controls when editing', async ({ page }) => {
+    const todoApp = new TodoAppDriver(page);
     const todoItem = page.getByTestId('todo-item').nth(1);
     await todoItem.dblclick();
-    await expect(todoItem.getByRole('checkbox')).not.toBeVisible();
-    await expect(todoItem.locator('label', {
-      hasText: TODO_ITEMS[1],
-    })).not.toBeVisible();
-    await checkNumberOfTodosInLocalStorage(page, 3);
+    await todoApp.expectEditingHidden(1);
+    await todoApp.checkNumberOfTodosInLocalStorage(3);
   });
 
   test('should save edits on blur', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
-    await todoItems.nth(1).dblclick();
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).fill('buy some sausages');
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).dispatchEvent('blur');
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.editTodoWithBlur(1, 'buy some sausages');
 
-    await expect(todoItems).toHaveText([
+    await todoApp.expectTodoTexts([
       TODO_ITEMS[0],
       'buy some sausages',
       TODO_ITEMS[2],
     ]);
-    await checkTodosInLocalStorage(page, 'buy some sausages');
+    await todoApp.checkTodosInLocalStorage('buy some sausages');
   });
 
   test('should trim entered text', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
-    await todoItems.nth(1).dblclick();
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).fill('    buy some sausages    ');
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).press('Enter');
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.editTodo(1, '    buy some sausages    ');
 
-    await expect(todoItems).toHaveText([
+    await todoApp.expectTodoTexts([
       TODO_ITEMS[0],
       'buy some sausages',
       TODO_ITEMS[2],
     ]);
-    await checkTodosInLocalStorage(page, 'buy some sausages');
+    await todoApp.checkTodosInLocalStorage('buy some sausages');
   });
 
   test('should remove the item if an empty text string was entered', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
-    await todoItems.nth(1).dblclick();
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).fill('');
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).press('Enter');
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.editTodo(1, '');
 
-    await expect(todoItems).toHaveText([
+    await todoApp.expectTodoTexts([
       TODO_ITEMS[0],
       TODO_ITEMS[2],
     ]);
   });
 
   test('should cancel edits on escape', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
-    await todoItems.nth(1).dblclick();
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).fill('buy some sausages');
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).press('Escape');
-    await expect(todoItems).toHaveText(TODO_ITEMS);
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.editTodoWithEscape(1, 'buy some sausages');
+    await todoApp.expectTodoTexts([...TODO_ITEMS]);
   });
 });
 
 test.describe('Counter', () => {
   test('should display the current number of todo items', async ({ page }) => {
-    // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
-    
-    // create a todo count locator
-    const todoCount = page.getByTestId('todo-count')
+    const todoApp = new TodoAppDriver(page);
 
-    await newTodo.fill(TODO_ITEMS[0]);
-    await newTodo.press('Enter');
+    await todoApp.addTodo(TODO_ITEMS[0]);
+    await todoApp.expectCounterText('1');
 
-    await expect(todoCount).toContainText('1');
+    await todoApp.addTodo(TODO_ITEMS[1]);
+    await todoApp.expectCounterText('2');
 
-    await newTodo.fill(TODO_ITEMS[1]);
-    await newTodo.press('Enter');
-    await expect(todoCount).toContainText('2');
-
-    await checkNumberOfTodosInLocalStorage(page, 2);
+    await todoApp.checkNumberOfTodosInLocalStorage(2);
   });
 });
 
 test.describe('Clear completed button', () => {
   test.beforeEach(async ({ page }) => {
-    await createDefaultTodos(page);
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.addMultipleTodos(TODO_ITEMS);
   });
 
   test('should display the correct text', async ({ page }) => {
-    await page.locator('.todo-list li .toggle').first().check();
-    await expect(page.getByRole('button', { name: 'Clear completed' })).toBeVisible();
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.toggleTodo(0);
+    await todoApp.expectClearCompletedVisible(true);
   });
 
   test('should remove completed items when clicked', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
-    await todoItems.nth(1).getByRole('checkbox').check();
-    await page.getByRole('button', { name: 'Clear completed' }).click();
-    await expect(todoItems).toHaveCount(2);
-    await expect(todoItems).toHaveText([TODO_ITEMS[0], TODO_ITEMS[2]]);
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.toggleTodo(1);
+    await todoApp.clearCompleted();
+    await todoApp.expectTodoCount(2);
+    await todoApp.expectTodoTexts([TODO_ITEMS[0], TODO_ITEMS[2]]);
   });
 
   test('should be hidden when there are no items that are completed', async ({ page }) => {
-    await page.locator('.todo-list li .toggle').first().check();
-    await page.getByRole('button', { name: 'Clear completed' }).click();
-    await expect(page.getByRole('button', { name: 'Clear completed' })).toBeHidden();
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.toggleTodo(0);
+    await todoApp.clearCompleted();
+    await todoApp.expectClearCompletedVisible(false);
   });
 });
 
 test.describe('Persistence', () => {
   test('should persist its data', async ({ page }) => {
-    // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const todoApp = new TodoAppDriver(page);
 
-    for (const item of TODO_ITEMS.slice(0, 2)) {
-      await newTodo.fill(item);
-      await newTodo.press('Enter');
-    }
+    await todoApp.addMultipleTodos(TODO_ITEMS.slice(0, 2));
 
     const todoItems = page.getByTestId('todo-item');
     const firstTodoCheck = todoItems.nth(0).getByRole('checkbox');
-    await firstTodoCheck.check();
-    await expect(todoItems).toHaveText([TODO_ITEMS[0], TODO_ITEMS[1]]);
+    await todoApp.toggleTodo(0);
+    await todoApp.expectTodoTexts([TODO_ITEMS[0], TODO_ITEMS[1]]);
     await expect(firstTodoCheck).toBeChecked();
-    await expect(todoItems).toHaveClass(['completed', '']);
+    await todoApp.expectTodosCompleted([0]);
 
     // Ensure there is 1 completed item.
-    await checkNumberOfCompletedTodosInLocalStorage(page, 1);
+    await todoApp.checkNumberOfCompletedTodosInLocalStorage(1);
 
     // Now reload.
-    await page.reload();
-    await expect(todoItems).toHaveText([TODO_ITEMS[0], TODO_ITEMS[1]]);
+    await todoApp.reload();
+    await todoApp.expectTodoTexts([TODO_ITEMS[0], TODO_ITEMS[1]]);
     await expect(firstTodoCheck).toBeChecked();
-    await expect(todoItems).toHaveClass(['completed', '']);
+    await todoApp.expectTodosCompleted([0]);
   });
 });
 
 test.describe('Routing', () => {
   test.beforeEach(async ({ page }) => {
-    await createDefaultTodos(page);
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.addMultipleTodos(TODO_ITEMS);
     // make sure the app had a chance to save updated todos in storage
     // before navigating to a new view, otherwise the items can get lost :(
     // in some frameworks like Durandal
-    await checkTodosInLocalStorage(page, TODO_ITEMS[0]);
+    await todoApp.checkTodosInLocalStorage(TODO_ITEMS[0]);
   });
 
   test('should allow me to display active items', async ({ page }) => {
-    const todoItem = page.getByTestId('todo-item');
-    await page.getByTestId('todo-item').nth(1).getByRole('checkbox').check();
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.toggleTodo(1);
 
-    await checkNumberOfCompletedTodosInLocalStorage(page, 1);
-    await page.getByRole('link', { name: 'Active' }).click();
-    await expect(todoItem).toHaveCount(2);
-    await expect(todoItem).toHaveText([TODO_ITEMS[0], TODO_ITEMS[2]]);
+    await todoApp.checkNumberOfCompletedTodosInLocalStorage(1);
+    await todoApp.clickFilter('Active');
+    await todoApp.expectTodoCount(2);
+    await todoApp.expectTodoTexts([TODO_ITEMS[0], TODO_ITEMS[2]]);
   });
 
   test('should respect the back button', async ({ page }) => {
-    const todoItem = page.getByTestId('todo-item'); 
-    await page.getByTestId('todo-item').nth(1).getByRole('checkbox').check();
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.toggleTodo(1);
 
-    await checkNumberOfCompletedTodosInLocalStorage(page, 1);
+    await todoApp.checkNumberOfCompletedTodosInLocalStorage(1);
 
     await test.step('Showing all items', async () => {
-      await page.getByRole('link', { name: 'All' }).click();
-      await expect(todoItem).toHaveCount(3);
+      await todoApp.clickFilter('All');
+      await todoApp.expectTodoCount(3);
     });
 
     await test.step('Showing active items', async () => {
-      await page.getByRole('link', { name: 'Active' }).click();
+      await todoApp.clickFilter('Active');
     });
 
     await test.step('Showing completed items', async () => {
-      await page.getByRole('link', { name: 'Completed' }).click();
+      await todoApp.clickFilter('Completed');
     });
 
-    await expect(todoItem).toHaveCount(1);
-    await page.goBack();
-    await expect(todoItem).toHaveCount(2);
-    await page.goBack();
-    await expect(todoItem).toHaveCount(3);
+    await todoApp.expectTodoCount(1);
+    await todoApp.goBack();
+    await todoApp.expectTodoCount(2);
+    await todoApp.goBack();
+    await todoApp.expectTodoCount(3);
   });
 
   test('should allow me to display completed items', async ({ page }) => {
-    await page.getByTestId('todo-item').nth(1).getByRole('checkbox').check();
-    await checkNumberOfCompletedTodosInLocalStorage(page, 1);
-    await page.getByRole('link', { name: 'Completed' }).click();
-    await expect(page.getByTestId('todo-item')).toHaveCount(1);
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.toggleTodo(1);
+    await todoApp.checkNumberOfCompletedTodosInLocalStorage(1);
+    await todoApp.clickFilter('Completed');
+    await todoApp.expectTodoCount(1);
   });
 
   test('should allow me to display all items', async ({ page }) => {
-    await page.getByTestId('todo-item').nth(1).getByRole('checkbox').check();
-    await checkNumberOfCompletedTodosInLocalStorage(page, 1);
-    await page.getByRole('link', { name: 'Active' }).click();
-    await page.getByRole('link', { name: 'Completed' }).click();
-    await page.getByRole('link', { name: 'All' }).click();
-    await expect(page.getByTestId('todo-item')).toHaveCount(3);
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.toggleTodo(1);
+    await todoApp.checkNumberOfCompletedTodosInLocalStorage(1);
+    await todoApp.clickFilter('Active');
+    await todoApp.clickFilter('Completed');
+    await todoApp.clickFilter('All');
+    await todoApp.expectTodoCount(3);
   });
 
   test('should highlight the currently applied filter', async ({ page }) => {
-    await expect(page.getByRole('link', { name: 'All' })).toHaveClass('selected');
-    
-    //create locators for active and completed links
-    const activeLink = page.getByRole('link', { name: 'Active' });
-    const completedLink = page.getByRole('link', { name: 'Completed' });
-    await activeLink.click();
+    const todoApp = new TodoAppDriver(page);
+    await todoApp.expectFilterSelected('All');
 
+    await todoApp.clickFilter('Active');
     // Page change - active items.
-    await expect(activeLink).toHaveClass('selected');
-    await completedLink.click();
+    await todoApp.expectFilterSelected('Active');
 
+    await todoApp.clickFilter('Completed');
     // Page change - completed items.
-    await expect(completedLink).toHaveClass('selected');
+    await todoApp.expectFilterSelected('Completed');
   });
 });
 
-async function createDefaultTodos(page: Page) {
-  // create a new todo locator
-  const newTodo = page.getByPlaceholder('What needs to be done?');
-
-  for (const item of TODO_ITEMS) {
-    await newTodo.fill(item);
-    await newTodo.press('Enter');
-  }
-}
-
-async function checkNumberOfTodosInLocalStorage(page: Page, expected: number) {
-  return await page.waitForFunction(e => {
-    return JSON.parse(localStorage['react-todos']).length === e;
-  }, expected);
-}
-
-async function checkNumberOfCompletedTodosInLocalStorage(page: Page, expected: number) {
-  return await page.waitForFunction(e => {
-    return JSON.parse(localStorage['react-todos']).filter((todo: any) => todo.completed).length === e;
-  }, expected);
-}
-
-async function checkTodosInLocalStorage(page: Page, title: string) {
-  return await page.waitForFunction(t => {
-    return JSON.parse(localStorage['react-todos']).map((todo: any) => todo.title).includes(t);
-  }, title);
-}
