@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { todoLocators } from './locators';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('https://demo.playwright.dev/todomvc');
@@ -13,14 +14,14 @@ const TODO_ITEMS = [
 test.describe('New Todo', () => {
   test('should allow me to add todo items', async ({ page }) => {
     // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const newTodo = todoLocators.newTodoInput(page);
 
     // Create 1st todo.
     await newTodo.fill(TODO_ITEMS[0]);
     await newTodo.press('Enter');
 
     // Make sure the list only has one todo item.
-    await expect(page.getByTestId('todo-title')).toHaveText([
+    await expect(todoLocators.todoTitle(page)).toHaveText([
       TODO_ITEMS[0]
     ]);
 
@@ -29,7 +30,7 @@ test.describe('New Todo', () => {
     await newTodo.press('Enter');
 
     // Make sure the list now has two todo items.
-    await expect(page.getByTestId('todo-title')).toHaveText([
+    await expect(todoLocators.todoTitle(page)).toHaveText([
       TODO_ITEMS[0],
       TODO_ITEMS[1]
     ]);
@@ -39,7 +40,7 @@ test.describe('New Todo', () => {
 
   test('should clear text input field when an item is added', async ({ page }) => {
     // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const newTodo = todoLocators.newTodoInput(page);
 
     // Create one todo item.
     await newTodo.fill(TODO_ITEMS[0]);
@@ -55,7 +56,7 @@ test.describe('New Todo', () => {
     await createDefaultTodos(page);
 
     // create a todo count locator
-    const todoCount = page.getByTestId('todo-count')
+    const todoCount = todoLocators.todoCount(page)
   
     // Check test using different methods.
     await expect(page.getByText('3 items left')).toBeVisible();
@@ -64,7 +65,7 @@ test.describe('New Todo', () => {
     await expect(todoCount).toHaveText(/3/);
 
     // Check all items in one call.
-    await expect(page.getByTestId('todo-title')).toHaveText(TODO_ITEMS);
+    await expect(todoLocators.todoTitle(page)).toHaveText(TODO_ITEMS);
     await checkNumberOfTodosInLocalStorage(page, 3);
   });
 });
@@ -81,31 +82,31 @@ test.describe('Mark all as completed', () => {
 
   test('should allow me to mark all items as completed', async ({ page }) => {
     // Complete all todos.
-    await page.getByLabel('Mark all as complete').check();
+    await todoLocators.markAllCompleteToggle(page).check();
 
     // Ensure all todos have 'completed' class.
-    await expect(page.getByTestId('todo-item')).toHaveClass(['completed', 'completed', 'completed']);
+    await expect(todoLocators.todoItem(page)).toHaveClass(['completed', 'completed', 'completed']);
     await checkNumberOfCompletedTodosInLocalStorage(page, 3);
   });
 
   test('should allow me to clear the complete state of all items', async ({ page }) => {
-    const toggleAll = page.getByLabel('Mark all as complete');
+    const toggleAll = todoLocators.markAllCompleteToggle(page);
     // Check and then immediately uncheck.
     await toggleAll.check();
     await toggleAll.uncheck();
 
     // Should be no completed classes.
-    await expect(page.getByTestId('todo-item')).toHaveClass(['', '', '']);
+    await expect(todoLocators.todoItem(page)).toHaveClass(['', '', '']);
   });
 
   test('complete all checkbox should update state when items are completed / cleared', async ({ page }) => {
-    const toggleAll = page.getByLabel('Mark all as complete');
+    const toggleAll = todoLocators.markAllCompleteToggle(page);
     await toggleAll.check();
     await expect(toggleAll).toBeChecked();
     await checkNumberOfCompletedTodosInLocalStorage(page, 3);
 
     // Uncheck first todo.
-    const firstTodo = page.getByTestId('todo-item').nth(0);
+    const firstTodo = todoLocators.todoItemByIndex(page, 0);
     await firstTodo.getByRole('checkbox').uncheck();
 
     // Reuse toggleAll locator and make sure its not checked.
@@ -123,7 +124,7 @@ test.describe('Item', () => {
 
   test('should allow me to mark items as complete', async ({ page }) => {
     // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const newTodo = todoLocators.newTodoInput(page);
 
     // Create two items.
     for (const item of TODO_ITEMS.slice(0, 2)) {
@@ -132,12 +133,12 @@ test.describe('Item', () => {
     }
 
     // Check first item.
-    const firstTodo = page.getByTestId('todo-item').nth(0);
+    const firstTodo = todoLocators.todoItemByIndex(page, 0);
     await firstTodo.getByRole('checkbox').check();
     await expect(firstTodo).toHaveClass('completed');
 
     // Check second item.
-    const secondTodo = page.getByTestId('todo-item').nth(1);
+    const secondTodo = todoLocators.todoItemByIndex(page, 1);
     await expect(secondTodo).not.toHaveClass('completed');
     await secondTodo.getByRole('checkbox').check();
 
@@ -148,7 +149,7 @@ test.describe('Item', () => {
 
   test('should allow me to un-mark items as complete', async ({ page }) => {
     // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const newTodo = todoLocators.newTodoInput(page);
 
     // Create two items.
     for (const item of TODO_ITEMS.slice(0, 2)) {
@@ -156,8 +157,8 @@ test.describe('Item', () => {
       await newTodo.press('Enter');
     }
 
-    const firstTodo = page.getByTestId('todo-item').nth(0);
-    const secondTodo = page.getByTestId('todo-item').nth(1);
+    const firstTodo = todoLocators.todoItemByIndex(page, 0);
+    const secondTodo = todoLocators.todoItemByIndex(page, 1);
     const firstTodoCheckbox = firstTodo.getByRole('checkbox');
 
     await firstTodoCheckbox.check();
@@ -174,12 +175,12 @@ test.describe('Item', () => {
   test('should allow me to edit an item', async ({ page }) => {
     await createDefaultTodos(page);
 
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = todoLocators.todoItem(page);
     const secondTodo = todoItems.nth(1);
     await secondTodo.dblclick();
-    await expect(secondTodo.getByRole('textbox', { name: 'Edit' })).toHaveValue(TODO_ITEMS[1]);
-    await secondTodo.getByRole('textbox', { name: 'Edit' }).fill('buy some sausages');
-    await secondTodo.getByRole('textbox', { name: 'Edit' }).press('Enter');
+    await expect(todoLocators.editTextboxInItem(secondTodo)).toHaveValue(TODO_ITEMS[1]);
+    await todoLocators.editTextboxInItem(secondTodo).fill('buy some sausages');
+    await todoLocators.editTextboxInItem(secondTodo).press('Enter');
 
     // Explicitly assert the new text value.
     await expect(todoItems).toHaveText([
@@ -198,20 +199,18 @@ test.describe('Editing', () => {
   });
 
   test('should hide other controls when editing', async ({ page }) => {
-    const todoItem = page.getByTestId('todo-item').nth(1);
+    const todoItem = todoLocators.todoItemByIndex(page, 1);
     await todoItem.dblclick();
     await expect(todoItem.getByRole('checkbox')).not.toBeVisible();
-    await expect(todoItem.locator('label', {
-      hasText: TODO_ITEMS[1],
-    })).not.toBeVisible();
+    await expect(todoLocators.todoLabelInItem(todoItem, TODO_ITEMS[1])).not.toBeVisible();
     await checkNumberOfTodosInLocalStorage(page, 3);
   });
 
   test('should save edits on blur', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = todoLocators.todoItem(page);
     await todoItems.nth(1).dblclick();
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).fill('buy some sausages');
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).dispatchEvent('blur');
+    await todoLocators.editTextboxInItem(todoItems.nth(1)).fill('buy some sausages');
+    await todoLocators.editTextboxInItem(todoItems.nth(1)).dispatchEvent('blur');
 
     await expect(todoItems).toHaveText([
       TODO_ITEMS[0],
@@ -222,10 +221,10 @@ test.describe('Editing', () => {
   });
 
   test('should trim entered text', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = todoLocators.todoItem(page);
     await todoItems.nth(1).dblclick();
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).fill('    buy some sausages    ');
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).press('Enter');
+    await todoLocators.editTextboxInItem(todoItems.nth(1)).fill('    buy some sausages    ');
+    await todoLocators.editTextboxInItem(todoItems.nth(1)).press('Enter');
 
     await expect(todoItems).toHaveText([
       TODO_ITEMS[0],
@@ -236,10 +235,10 @@ test.describe('Editing', () => {
   });
 
   test('should remove the item if an empty text string was entered', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = todoLocators.todoItem(page);
     await todoItems.nth(1).dblclick();
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).fill('');
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).press('Enter');
+    await todoLocators.editTextboxInItem(todoItems.nth(1)).fill('');
+    await todoLocators.editTextboxInItem(todoItems.nth(1)).press('Enter');
 
     await expect(todoItems).toHaveText([
       TODO_ITEMS[0],
@@ -248,10 +247,10 @@ test.describe('Editing', () => {
   });
 
   test('should cancel edits on escape', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = todoLocators.todoItem(page);
     await todoItems.nth(1).dblclick();
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).fill('buy some sausages');
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).press('Escape');
+    await todoLocators.editTextboxInItem(todoItems.nth(1)).fill('buy some sausages');
+    await todoLocators.editTextboxInItem(todoItems.nth(1)).press('Escape');
     await expect(todoItems).toHaveText(TODO_ITEMS);
   });
 });
@@ -259,10 +258,10 @@ test.describe('Editing', () => {
 test.describe('Counter', () => {
   test('should display the current number of todo items', async ({ page }) => {
     // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
-    
+    const newTodo = todoLocators.newTodoInput(page);
+
     // create a todo count locator
-    const todoCount = page.getByTestId('todo-count')
+    const todoCount = todoLocators.todoCount(page)
 
     await newTodo.fill(TODO_ITEMS[0]);
     await newTodo.press('Enter');
@@ -284,35 +283,35 @@ test.describe('Clear completed button', () => {
 
   test('should display the correct text', async ({ page }) => {
     await page.locator('.todo-list li .toggle').first().check();
-    await expect(page.getByRole('button', { name: 'Clear completed' })).toBeVisible();
+    await expect(todoLocators.clearCompletedButton(page)).toBeVisible();
   });
 
   test('should remove completed items when clicked', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = todoLocators.todoItem(page);
     await todoItems.nth(1).getByRole('checkbox').check();
-    await page.getByRole('button', { name: 'Clear completed' }).click();
+    await todoLocators.clearCompletedButton(page).click();
     await expect(todoItems).toHaveCount(2);
     await expect(todoItems).toHaveText([TODO_ITEMS[0], TODO_ITEMS[2]]);
   });
 
   test('should be hidden when there are no items that are completed', async ({ page }) => {
-    await page.locator('.todo-list li .toggle').first().check();
-    await page.getByRole('button', { name: 'Clear completed' }).click();
-    await expect(page.getByRole('button', { name: 'Clear completed' })).toBeHidden();
+    await todoLocators.todoToggleFirst(page).check();
+    await todoLocators.clearCompletedButton(page).click();
+    await expect(todoLocators.clearCompletedButton(page)).toBeHidden();
   });
 });
 
 test.describe('Persistence', () => {
   test('should persist its data', async ({ page }) => {
     // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const newTodo = todoLocators.newTodoInput(page);
 
     for (const item of TODO_ITEMS.slice(0, 2)) {
       await newTodo.fill(item);
       await newTodo.press('Enter');
     }
 
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = todoLocators.todoItem(page);
     const firstTodoCheck = todoItems.nth(0).getByRole('checkbox');
     await firstTodoCheck.check();
     await expect(todoItems).toHaveText([TODO_ITEMS[0], TODO_ITEMS[1]]);
@@ -340,32 +339,32 @@ test.describe('Routing', () => {
   });
 
   test('should allow me to display active items', async ({ page }) => {
-    const todoItem = page.getByTestId('todo-item');
-    await page.getByTestId('todo-item').nth(1).getByRole('checkbox').check();
+    const todoItem = todoLocators.todoItem(page);
+    await todoLocators.todoItemByIndex(page, 1).getByRole('checkbox').check();
 
     await checkNumberOfCompletedTodosInLocalStorage(page, 1);
-    await page.getByRole('link', { name: 'Active' }).click();
+    await todoLocators.activeLink(page).click();
     await expect(todoItem).toHaveCount(2);
     await expect(todoItem).toHaveText([TODO_ITEMS[0], TODO_ITEMS[2]]);
   });
 
   test('should respect the back button', async ({ page }) => {
-    const todoItem = page.getByTestId('todo-item'); 
-    await page.getByTestId('todo-item').nth(1).getByRole('checkbox').check();
+    const todoItem = todoLocators.todoItem(page);
+    await todoLocators.todoItemByIndex(page, 1).getByRole('checkbox').check();
 
     await checkNumberOfCompletedTodosInLocalStorage(page, 1);
 
     await test.step('Showing all items', async () => {
-      await page.getByRole('link', { name: 'All' }).click();
+      await todoLocators.allLink(page).click();
       await expect(todoItem).toHaveCount(3);
     });
 
     await test.step('Showing active items', async () => {
-      await page.getByRole('link', { name: 'Active' }).click();
+      await todoLocators.activeLink(page).click();
     });
 
     await test.step('Showing completed items', async () => {
-      await page.getByRole('link', { name: 'Completed' }).click();
+      await todoLocators.completedLink(page).click();
     });
 
     await expect(todoItem).toHaveCount(1);
@@ -376,27 +375,27 @@ test.describe('Routing', () => {
   });
 
   test('should allow me to display completed items', async ({ page }) => {
-    await page.getByTestId('todo-item').nth(1).getByRole('checkbox').check();
+    await todoLocators.todoItemByIndex(page, 1).getByRole('checkbox').check();
     await checkNumberOfCompletedTodosInLocalStorage(page, 1);
-    await page.getByRole('link', { name: 'Completed' }).click();
-    await expect(page.getByTestId('todo-item')).toHaveCount(1);
+    await todoLocators.completedLink(page).click();
+    await expect(todoLocators.todoItem(page)).toHaveCount(1);
   });
 
   test('should allow me to display all items', async ({ page }) => {
-    await page.getByTestId('todo-item').nth(1).getByRole('checkbox').check();
+    await todoLocators.todoItemByIndex(page, 1).getByRole('checkbox').check();
     await checkNumberOfCompletedTodosInLocalStorage(page, 1);
-    await page.getByRole('link', { name: 'Active' }).click();
-    await page.getByRole('link', { name: 'Completed' }).click();
-    await page.getByRole('link', { name: 'All' }).click();
-    await expect(page.getByTestId('todo-item')).toHaveCount(3);
+    await todoLocators.activeLink(page).click();
+    await todoLocators.completedLink(page).click();
+    await todoLocators.allLink(page).click();
+    await expect(todoLocators.todoItem(page)).toHaveCount(3);
   });
 
   test('should highlight the currently applied filter', async ({ page }) => {
-    await expect(page.getByRole('link', { name: 'All' })).toHaveClass('selected');
-    
+    await expect(todoLocators.allLink(page)).toHaveClass('selected');
+
     //create locators for active and completed links
-    const activeLink = page.getByRole('link', { name: 'Active' });
-    const completedLink = page.getByRole('link', { name: 'Completed' });
+    const activeLink = todoLocators.activeLink(page);
+    const completedLink = todoLocators.completedLink(page);
     await activeLink.click();
 
     // Page change - active items.
@@ -410,7 +409,7 @@ test.describe('Routing', () => {
 
 async function createDefaultTodos(page: Page) {
   // create a new todo locator
-  const newTodo = page.getByPlaceholder('What needs to be done?');
+  const newTodo = todoLocators.newTodoInput(page);
 
   for (const item of TODO_ITEMS) {
     await newTodo.fill(item);
