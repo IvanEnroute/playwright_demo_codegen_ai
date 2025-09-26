@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import * as common_functions from '../common/commonFuntions';
+import { TodoMvcSelectors } from '../common/selectors';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('https://demo.playwright.dev/todomvc');
@@ -13,14 +15,17 @@ const TODO_ITEMS = [
 test.describe('New Todo', () => {
   test('should allow me to add todo items', async ({ page }) => {
     // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const newTodo = await common_functions.getElement(page, TodoMvcSelectors.NewTodoInput);
+    if (!newTodo) throw new Error("New todo input not found");
 
     // Create 1st todo.
     await newTodo.fill(TODO_ITEMS[0]);
     await newTodo.press('Enter');
 
     // Make sure the list only has one todo item.
-    await expect(page.getByTestId('todo-title')).toHaveText([
+    const todoTitles = await common_functions.getElement(page, TodoMvcSelectors.TodoTitle);
+    if (!todoTitles) throw new Error("Todo titles not found");
+    await expect(todoTitles).toHaveText([
       TODO_ITEMS[0]
     ]);
 
@@ -29,7 +34,7 @@ test.describe('New Todo', () => {
     await newTodo.press('Enter');
 
     // Make sure the list now has two todo items.
-    await expect(page.getByTestId('todo-title')).toHaveText([
+    await expect(todoTitles).toHaveText([
       TODO_ITEMS[0],
       TODO_ITEMS[1]
     ]);
@@ -39,7 +44,8 @@ test.describe('New Todo', () => {
 
   test('should clear text input field when an item is added', async ({ page }) => {
     // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const newTodo = await common_functions.getElement(page, TodoMvcSelectors.NewTodoInput);
+    if (!newTodo) throw new Error("New todo input not found");
 
     // Create one todo item.
     await newTodo.fill(TODO_ITEMS[0]);
@@ -55,16 +61,22 @@ test.describe('New Todo', () => {
     await createDefaultTodos(page);
 
     // create a todo count locator
-    const todoCount = page.getByTestId('todo-count')
-  
+    const todoCount = await common_functions.getElement(page, TodoMvcSelectors.TodoCount);
+    if (!todoCount) throw new Error("Todo count not found");
+
+    const threeItemsText = await common_functions.getElement(page, TodoMvcSelectors.ThreeItemsLeftText);
+    if (!threeItemsText) throw new Error("Three items text not found");
+
     // Check test using different methods.
-    await expect(page.getByText('3 items left')).toBeVisible();
+    await expect(threeItemsText).toBeVisible();
     await expect(todoCount).toHaveText('3 items left');
     await expect(todoCount).toContainText('3');
     await expect(todoCount).toHaveText(/3/);
 
     // Check all items in one call.
-    await expect(page.getByTestId('todo-title')).toHaveText(TODO_ITEMS);
+    const todoTitles = await common_functions.getElement(page, TodoMvcSelectors.TodoTitle);
+    if (!todoTitles) throw new Error("Todo titles not found");
+    await expect(todoTitles).toHaveText(TODO_ITEMS);
     await checkNumberOfTodosInLocalStorage(page, 3);
   });
 });
@@ -81,37 +93,48 @@ test.describe('Mark all as completed', () => {
 
   test('should allow me to mark all items as completed', async ({ page }) => {
     // Complete all todos.
-    await page.getByLabel('Mark all as complete').check();
+    const markAllComplete = await common_functions.getElement(page, TodoMvcSelectors.MarkAllCompleteCheckbox);
+    if (!markAllComplete) throw new Error("Mark all complete checkbox not found");
+    await markAllComplete.check();
 
     // Ensure all todos have 'completed' class.
-    await expect(page.getByTestId('todo-item')).toHaveClass(['completed', 'completed', 'completed']);
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
+    await expect(todoItems).toHaveClass(['completed', 'completed', 'completed']);
     await checkNumberOfCompletedTodosInLocalStorage(page, 3);
   });
 
   test('should allow me to clear the complete state of all items', async ({ page }) => {
-    const toggleAll = page.getByLabel('Mark all as complete');
+    const toggleAll = await common_functions.getElement(page, TodoMvcSelectors.MarkAllCompleteCheckbox);
+    if (!toggleAll) throw new Error("Mark all complete checkbox not found");
     // Check and then immediately uncheck.
     await toggleAll.check();
     await toggleAll.uncheck();
 
     // Should be no completed classes.
-    await expect(page.getByTestId('todo-item')).toHaveClass(['', '', '']);
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
+    await expect(todoItems).toHaveClass(['', '', '']);
   });
 
   test('complete all checkbox should update state when items are completed / cleared', async ({ page }) => {
-    const toggleAll = page.getByLabel('Mark all as complete');
+    const toggleAll = await common_functions.getElement(page, TodoMvcSelectors.MarkAllCompleteCheckbox);
+    if (!toggleAll) throw new Error("Mark all complete checkbox not found");
     await toggleAll.check();
     await expect(toggleAll).toBeChecked();
     await checkNumberOfCompletedTodosInLocalStorage(page, 3);
 
     // Uncheck first todo.
-    const firstTodo = page.getByTestId('todo-item').nth(0);
-    await firstTodo.getByRole('checkbox').uncheck();
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
+    const firstTodo = todoItems.nth(0);
+    const firstCheckbox = firstTodo.getByRole('checkbox');
+    await firstCheckbox.uncheck();
 
     // Reuse toggleAll locator and make sure its not checked.
     await expect(toggleAll).not.toBeChecked();
 
-    await firstTodo.getByRole('checkbox').check();
+    await firstCheckbox.check();
     await checkNumberOfCompletedTodosInLocalStorage(page, 3);
 
     // Assert the toggle all is checked again.
@@ -123,7 +146,8 @@ test.describe('Item', () => {
 
   test('should allow me to mark items as complete', async ({ page }) => {
     // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const newTodo = await common_functions.getElement(page, TodoMvcSelectors.NewTodoInput);
+    if (!newTodo) throw new Error("New todo input not found");
 
     // Create two items.
     for (const item of TODO_ITEMS.slice(0, 2)) {
@@ -132,14 +156,18 @@ test.describe('Item', () => {
     }
 
     // Check first item.
-    const firstTodo = page.getByTestId('todo-item').nth(0);
-    await firstTodo.getByRole('checkbox').check();
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
+    const firstTodo = todoItems.nth(0);
+    const firstCheckbox = firstTodo.getByRole('checkbox');
+    await firstCheckbox.check();
     await expect(firstTodo).toHaveClass('completed');
 
     // Check second item.
-    const secondTodo = page.getByTestId('todo-item').nth(1);
+    const secondTodo = todoItems.nth(1);
     await expect(secondTodo).not.toHaveClass('completed');
-    await secondTodo.getByRole('checkbox').check();
+    const secondCheckbox = secondTodo.getByRole('checkbox');
+    await secondCheckbox.check();
 
     // Assert completed class.
     await expect(firstTodo).toHaveClass('completed');
@@ -148,7 +176,8 @@ test.describe('Item', () => {
 
   test('should allow me to un-mark items as complete', async ({ page }) => {
     // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const newTodo = await common_functions.getElement(page, TodoMvcSelectors.NewTodoInput);
+    if (!newTodo) throw new Error("New todo input not found");
 
     // Create two items.
     for (const item of TODO_ITEMS.slice(0, 2)) {
@@ -156,8 +185,10 @@ test.describe('Item', () => {
       await newTodo.press('Enter');
     }
 
-    const firstTodo = page.getByTestId('todo-item').nth(0);
-    const secondTodo = page.getByTestId('todo-item').nth(1);
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
+    const firstTodo = todoItems.nth(0);
+    const secondTodo = todoItems.nth(1);
     const firstTodoCheckbox = firstTodo.getByRole('checkbox');
 
     await firstTodoCheckbox.check();
@@ -174,12 +205,14 @@ test.describe('Item', () => {
   test('should allow me to edit an item', async ({ page }) => {
     await createDefaultTodos(page);
 
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
     const secondTodo = todoItems.nth(1);
     await secondTodo.dblclick();
-    await expect(secondTodo.getByRole('textbox', { name: 'Edit' })).toHaveValue(TODO_ITEMS[1]);
-    await secondTodo.getByRole('textbox', { name: 'Edit' }).fill('buy some sausages');
-    await secondTodo.getByRole('textbox', { name: 'Edit' }).press('Enter');
+    const editInput = secondTodo.getByRole('textbox', { name: 'Edit' });
+    await expect(editInput).toHaveValue(TODO_ITEMS[1]);
+    await editInput.fill('buy some sausages');
+    await editInput.press('Enter');
 
     // Explicitly assert the new text value.
     await expect(todoItems).toHaveText([
@@ -198,9 +231,12 @@ test.describe('Editing', () => {
   });
 
   test('should hide other controls when editing', async ({ page }) => {
-    const todoItem = page.getByTestId('todo-item').nth(1);
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
+    const todoItem = todoItems.nth(1);
     await todoItem.dblclick();
-    await expect(todoItem.getByRole('checkbox')).not.toBeVisible();
+    const checkbox = todoItem.getByRole('checkbox');
+    await expect(checkbox).not.toBeVisible();
     await expect(todoItem.locator('label', {
       hasText: TODO_ITEMS[1],
     })).not.toBeVisible();
@@ -208,10 +244,12 @@ test.describe('Editing', () => {
   });
 
   test('should save edits on blur', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
     await todoItems.nth(1).dblclick();
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).fill('buy some sausages');
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).dispatchEvent('blur');
+    const editInput = todoItems.nth(1).getByRole('textbox', { name: 'Edit' });
+    await editInput.fill('buy some sausages');
+    await editInput.dispatchEvent('blur');
 
     await expect(todoItems).toHaveText([
       TODO_ITEMS[0],
@@ -222,10 +260,12 @@ test.describe('Editing', () => {
   });
 
   test('should trim entered text', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
     await todoItems.nth(1).dblclick();
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).fill('    buy some sausages    ');
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).press('Enter');
+    const editInput = todoItems.nth(1).getByRole('textbox', { name: 'Edit' });
+    await editInput.fill('    buy some sausages    ');
+    await editInput.press('Enter');
 
     await expect(todoItems).toHaveText([
       TODO_ITEMS[0],
@@ -236,10 +276,12 @@ test.describe('Editing', () => {
   });
 
   test('should remove the item if an empty text string was entered', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
     await todoItems.nth(1).dblclick();
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).fill('');
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).press('Enter');
+    const editInput = todoItems.nth(1).getByRole('textbox', { name: 'Edit' });
+    await editInput.fill('');
+    await editInput.press('Enter');
 
     await expect(todoItems).toHaveText([
       TODO_ITEMS[0],
@@ -248,10 +290,12 @@ test.describe('Editing', () => {
   });
 
   test('should cancel edits on escape', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
     await todoItems.nth(1).dblclick();
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).fill('buy some sausages');
-    await todoItems.nth(1).getByRole('textbox', { name: 'Edit' }).press('Escape');
+    const editInput = todoItems.nth(1).getByRole('textbox', { name: 'Edit' });
+    await editInput.fill('buy some sausages');
+    await editInput.press('Escape');
     await expect(todoItems).toHaveText(TODO_ITEMS);
   });
 });
@@ -259,10 +303,12 @@ test.describe('Editing', () => {
 test.describe('Counter', () => {
   test('should display the current number of todo items', async ({ page }) => {
     // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
-    
+    const newTodo = await common_functions.getElement(page, TodoMvcSelectors.NewTodoInput);
+    if (!newTodo) throw new Error("New todo input not found");
+
     // create a todo count locator
-    const todoCount = page.getByTestId('todo-count')
+    const todoCount = await common_functions.getElement(page, TodoMvcSelectors.TodoCount);
+    if (!todoCount) throw new Error("Todo count not found");
 
     await newTodo.fill(TODO_ITEMS[0]);
     await newTodo.press('Enter');
@@ -283,36 +329,50 @@ test.describe('Clear completed button', () => {
   });
 
   test('should display the correct text', async ({ page }) => {
-    await page.locator('.todo-list li .toggle').first().check();
-    await expect(page.getByRole('button', { name: 'Clear completed' })).toBeVisible();
+    const todoToggle = await common_functions.getElement(page, TodoMvcSelectors.TodoToggle);
+    if (!todoToggle) throw new Error("Todo toggle not found");
+    await todoToggle.first().check();
+    const clearCompletedBtn = await common_functions.getElement(page, TodoMvcSelectors.ClearCompletedButton);
+    if (!clearCompletedBtn) throw new Error("Clear completed button not found");
+    await expect(clearCompletedBtn).toBeVisible();
   });
 
   test('should remove completed items when clicked', async ({ page }) => {
-    const todoItems = page.getByTestId('todo-item');
-    await todoItems.nth(1).getByRole('checkbox').check();
-    await page.getByRole('button', { name: 'Clear completed' }).click();
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
+    const checkbox = todoItems.nth(1).getByRole('checkbox');
+    await checkbox.check();
+    const clearCompletedBtn = await common_functions.getElement(page, TodoMvcSelectors.ClearCompletedButton);
+    if (!clearCompletedBtn) throw new Error("Clear completed button not found");
+    await clearCompletedBtn.click();
     await expect(todoItems).toHaveCount(2);
     await expect(todoItems).toHaveText([TODO_ITEMS[0], TODO_ITEMS[2]]);
   });
 
   test('should be hidden when there are no items that are completed', async ({ page }) => {
-    await page.locator('.todo-list li .toggle').first().check();
-    await page.getByRole('button', { name: 'Clear completed' }).click();
-    await expect(page.getByRole('button', { name: 'Clear completed' })).toBeHidden();
+    const todoToggle = await common_functions.getElement(page, TodoMvcSelectors.TodoToggle);
+    if (!todoToggle) throw new Error("Todo toggle not found");
+    await todoToggle.first().check();
+    const clearCompletedBtn = await common_functions.getElement(page, TodoMvcSelectors.ClearCompletedButton);
+    if (!clearCompletedBtn) throw new Error("Clear completed button not found");
+    await clearCompletedBtn.click();
+    await expect(clearCompletedBtn).toBeHidden();
   });
 });
 
 test.describe('Persistence', () => {
   test('should persist its data', async ({ page }) => {
     // create a new todo locator
-    const newTodo = page.getByPlaceholder('What needs to be done?');
+    const newTodo = await common_functions.getElement(page, TodoMvcSelectors.NewTodoInput);
+    if (!newTodo) throw new Error("New todo input not found");
 
     for (const item of TODO_ITEMS.slice(0, 2)) {
       await newTodo.fill(item);
       await newTodo.press('Enter');
     }
 
-    const todoItems = page.getByTestId('todo-item');
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
     const firstTodoCheck = todoItems.nth(0).getByRole('checkbox');
     await firstTodoCheck.check();
     await expect(todoItems).toHaveText([TODO_ITEMS[0], TODO_ITEMS[1]]);
@@ -340,32 +400,44 @@ test.describe('Routing', () => {
   });
 
   test('should allow me to display active items', async ({ page }) => {
-    const todoItem = page.getByTestId('todo-item');
-    await page.getByTestId('todo-item').nth(1).getByRole('checkbox').check();
+    const todoItem = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItem) throw new Error("Todo items not found");
+    const checkbox = todoItem.nth(1).getByRole('checkbox');
+    await checkbox.check();
 
     await checkNumberOfCompletedTodosInLocalStorage(page, 1);
-    await page.getByRole('link', { name: 'Active' }).click();
+    const activeLink = await common_functions.getElement(page, TodoMvcSelectors.ActiveFilterLink);
+    if (!activeLink) throw new Error("Active filter link not found");
+    await activeLink.click();
     await expect(todoItem).toHaveCount(2);
     await expect(todoItem).toHaveText([TODO_ITEMS[0], TODO_ITEMS[2]]);
   });
 
   test('should respect the back button', async ({ page }) => {
-    const todoItem = page.getByTestId('todo-item'); 
-    await page.getByTestId('todo-item').nth(1).getByRole('checkbox').check();
+    const todoItem = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItem) throw new Error("Todo items not found");
+    const checkbox = todoItem.nth(1).getByRole('checkbox');
+    await checkbox.check();
 
     await checkNumberOfCompletedTodosInLocalStorage(page, 1);
 
     await test.step('Showing all items', async () => {
-      await page.getByRole('link', { name: 'All' }).click();
+      const allLink = await common_functions.getElement(page, TodoMvcSelectors.AllFilterLink);
+      if (!allLink) throw new Error("All filter link not found");
+      await allLink.click();
       await expect(todoItem).toHaveCount(3);
     });
 
     await test.step('Showing active items', async () => {
-      await page.getByRole('link', { name: 'Active' }).click();
+      const activeLink = await common_functions.getElement(page, TodoMvcSelectors.ActiveFilterLink);
+      if (!activeLink) throw new Error("Active filter link not found");
+      await activeLink.click();
     });
 
     await test.step('Showing completed items', async () => {
-      await page.getByRole('link', { name: 'Completed' }).click();
+      const completedLink = await common_functions.getElement(page, TodoMvcSelectors.CompletedFilterLink);
+      if (!completedLink) throw new Error("Completed filter link not found");
+      await completedLink.click();
     });
 
     await expect(todoItem).toHaveCount(1);
@@ -376,27 +448,45 @@ test.describe('Routing', () => {
   });
 
   test('should allow me to display completed items', async ({ page }) => {
-    await page.getByTestId('todo-item').nth(1).getByRole('checkbox').check();
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
+    const checkbox = todoItems.nth(1).getByRole('checkbox');
+    await checkbox.check();
     await checkNumberOfCompletedTodosInLocalStorage(page, 1);
-    await page.getByRole('link', { name: 'Completed' }).click();
-    await expect(page.getByTestId('todo-item')).toHaveCount(1);
+    const completedLink = await common_functions.getElement(page, TodoMvcSelectors.CompletedFilterLink);
+    if (!completedLink) throw new Error("Completed filter link not found");
+    await completedLink.click();
+    await expect(todoItems).toHaveCount(1);
   });
 
   test('should allow me to display all items', async ({ page }) => {
-    await page.getByTestId('todo-item').nth(1).getByRole('checkbox').check();
+    const todoItems = await common_functions.getElement(page, TodoMvcSelectors.TodoItem);
+    if (!todoItems) throw new Error("Todo items not found");
+    const checkbox = todoItems.nth(1).getByRole('checkbox');
+    await checkbox.check();
     await checkNumberOfCompletedTodosInLocalStorage(page, 1);
-    await page.getByRole('link', { name: 'Active' }).click();
-    await page.getByRole('link', { name: 'Completed' }).click();
-    await page.getByRole('link', { name: 'All' }).click();
-    await expect(page.getByTestId('todo-item')).toHaveCount(3);
+    const activeLink = await common_functions.getElement(page, TodoMvcSelectors.ActiveFilterLink);
+    if (!activeLink) throw new Error("Active filter link not found");
+    await activeLink.click();
+    const completedLink = await common_functions.getElement(page, TodoMvcSelectors.CompletedFilterLink);
+    if (!completedLink) throw new Error("Completed filter link not found");
+    await completedLink.click();
+    const allLink = await common_functions.getElement(page, TodoMvcSelectors.AllFilterLink);
+    if (!allLink) throw new Error("All filter link not found");
+    await allLink.click();
+    await expect(todoItems).toHaveCount(3);
   });
 
   test('should highlight the currently applied filter', async ({ page }) => {
-    await expect(page.getByRole('link', { name: 'All' })).toHaveClass('selected');
-    
+    const allLink = await common_functions.getElement(page, TodoMvcSelectors.AllFilterLink);
+    if (!allLink) throw new Error("All filter link not found");
+    await expect(allLink).toHaveClass('selected');
+
     //create locators for active and completed links
-    const activeLink = page.getByRole('link', { name: 'Active' });
-    const completedLink = page.getByRole('link', { name: 'Completed' });
+    const activeLink = await common_functions.getElement(page, TodoMvcSelectors.ActiveFilterLink);
+    if (!activeLink) throw new Error("Active filter link not found");
+    const completedLink = await common_functions.getElement(page, TodoMvcSelectors.CompletedFilterLink);
+    if (!completedLink) throw new Error("Completed filter link not found");
     await activeLink.click();
 
     // Page change - active items.
@@ -410,7 +500,8 @@ test.describe('Routing', () => {
 
 async function createDefaultTodos(page: Page) {
   // create a new todo locator
-  const newTodo = page.getByPlaceholder('What needs to be done?');
+  const newTodo = await common_functions.getElement(page, TodoMvcSelectors.NewTodoInput);
+  if (!newTodo) throw new Error("New todo input not found");
 
   for (const item of TODO_ITEMS) {
     await newTodo.fill(item);
