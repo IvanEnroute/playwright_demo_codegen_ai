@@ -24,3 +24,12 @@ export const todoLocators = {
   todoLabel: (page: Page, text: string) => page.locator('label', { hasText: text }),
   todoLabelInItem: (item: any, text: string) => item.locator('label', { hasText: text })
 };
+
+export const loginLocators = {
+  // Login form locators
+  emailUsernameTextbox: (page: Page) => page.getByRole('textbox', { name: 'Email / Username' }),
+  passwordTextbox: (page: Page) => page.getByRole('textbox', { name: 'Password' }),
+  continueButton: (page: Page) => page.getByRole('button', { name: 'Continue' }),
+  signInButton: (page: Page) => page.getByRole('button', { name: 'Sign In', exact: true }),
+  invalidCredentialsMessage: (page: Page) => page.getByText('Username and/or password is')
+};
